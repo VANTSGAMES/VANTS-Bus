@@ -23,6 +23,7 @@
 // ============================================
 import { createHmac } from 'node:crypto';
 import { txt, dormir, dapi, dbFirst, dbRun, ROJO } from './util.js';
+import { enrichDiscordEmbedWithIgdb } from './igdbClient.js';
 
 export const PROYECTO_DEFECTO = 'vantsbot';
 
