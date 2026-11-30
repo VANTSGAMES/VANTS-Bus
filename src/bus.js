@@ -213,8 +213,13 @@ export async function anunciarEventoBus(env, ev) {
       }]
     : undefined;
 
+  const gameHint = data.igdb_id || data.game || data.juego || null;
+  const finalEmbed = gameHint
+    ? await enrichDiscordEmbedWithIgdb(env, embed, gameHint).catch(() => embed)
+    : embed;
+
   const r = await dapi(token, 'POST', `/channels/${canalId}/messages`, {
-    embeds: [embed],
+    embeds: [finalEmbed],
     ...(components ? { components } : {}),
     allowed_mentions: { parse: [] },
   });
