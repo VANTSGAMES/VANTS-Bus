@@ -64,7 +64,7 @@ function modeloDe(alias) {
   return MODELOS_IA[elegido] || MODELOS_IA.nano;
 }
 
-// Chat genérico OpenAI (lo usa /ia y también la fábrica de software /fabrica)
+// Chat genérico OpenAI (lo usa /ia)
 export async function chatOpenai(key, modelo, sistema, usuario, maxTokens = 1200) {
   if (!key) return { status: 401, data: { error: { code: 'no_key', message: 'falta OPENAI_API_KEY' } } };
   const cuerpo = {
