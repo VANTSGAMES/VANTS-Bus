@@ -4,8 +4,8 @@
 // Base de datos: Cloudflare D1 (binding DB) — no Neon.
 //
 //   POST /        → Interactions endpoint (firma Ed25519 del Developer Portal)
-//                   type 2 = comandos slash · type 3 = botones de /fabrica
-//   POST /setup   → registra los 23 comandos en el servidor (x-vants-bot)
+//                   type 2 = comandos slash · type 3 = botones de aprobación IA
+//   POST /setup   → registra los 21 comandos en el servidor (x-vants-bot)
 //                   PUT guild-commands = reemplaza el set completo (borra viejos)
 //   POST /tarea   → procesa la cola bot_alerts → canales de discord_channels
 //   POST /bus-test→ anuncia un evento sintético del bus (x-vants-bot)
@@ -23,17 +23,16 @@ import {
 import { COMANDOS } from './defs.js';
 import {
   ayuda, perfil, ranking, torneos, eventos, calendario,
-  planes, reglas, soporte, vincularRiot,
+  planes, reglas, soporte,
 } from './comandos.js';
 import {
   warn, kick, ban, mute, unmute, clear, lock, unlock,
   vantsCanal, vantsEstado, vantsRol, informe,
 } from './staff.js';
-import { eventoDiscord, avisar, agente } from './bridge.js';
+import { eventoDiscord, avisar } from './bridge.js';
 import { kickHandler, kickPrueba } from './kick.js';
 import { cicloBus, busPrueba } from './bus.js';
 import { ia } from './openai.js';
-import { fabricaComando, fabricaBoton } from './fabrica.js';
 import { rutasBanterHub, resumenBanter } from './banterHub.js';
 import { comandoScout, comandoIaCore, botonAi } from './aiBridge.js';
 
@@ -80,9 +79,6 @@ async function procesarComando(body, env) {
       }
       return ia(env, body);
     }
-    case 'fabrica': return fabricaComando(env, body);
-    case 'vincular': return vincularRiot(env, body);
-    case 'agente': return agente(env, body);
     case 'vants': {
       const sub = String((body?.data?.options ?? [])[0]?.name ?? 'estado');
       if (sub === 'canal') return vantsCanal(env, body);
@@ -203,7 +199,7 @@ async function salud(env, request) {
   }
   const token = String(env.DISCORD_BOT_TOKEN ?? '');
   const tablas = {};
-  for (const t of ['players', 'leaderboard', 'tournaments', 'events', 'discord_channels', 'bot_alerts', 'mod_logs', 'web_events', 'fabrica_corridas', 'fabrica_pasos', 'roles_admin', 'bus_estado']) {
+  for (const t of ['players', 'leaderboard', 'tournaments', 'events', 'discord_channels', 'bot_alerts', 'mod_logs', 'web_events', 'roles_admin', 'bus_estado']) {
     try {
       const f = await dbFirst(env, `SELECT count(*) AS n FROM ${t}`);
       tablas[t] = Number(f?.n ?? 0);
@@ -226,11 +222,7 @@ async function salud(env, request) {
         usuario: env.KICK_USERNAME || null,
         mencion: Boolean(env.KICK_MENCION),
       },
-      agente: {
-        agent_service: env.AGENTE_URL || null,
-        token: Boolean(env.AGENTE_TOKEN),
-        hq_web: env.AGENTE_HQ_URL || 'https://vants-ai.vercel.app',
-      },
+      soporte_ia: env.AGENTE_HQ_URL || 'https://vants-ai.vercel.app',
       openai: {
         api_key: Boolean(env.OPENAI_API_KEY),
         modelos: 'nano · mini · sol · astra · terra · luna',
@@ -247,16 +239,9 @@ async function salud(env, request) {
           ? 'cron cada minuto → /vants canal resultados|agenda|clips'
           : 'deshabilitado (falta VANTS_BUS_SECRET: el admin del bus debe registrar el proyecto vantsbot)',
       },
-      fabrica: {
-        cerebro_openai: Boolean(env.OPENAI_API_KEY),
-        cerebro_claude: Boolean(env.ANTHROPIC_API_KEY),
-        agent_service: env.AGENTE_URL || null,
-        regla: 'pequeño → ⚡ main directo automático · grande → 🔀 PR (aprueba el dueño)',
-        modelos: env.FABRICA_ESPEC || 'auto (Claude si hay key · Terra/Sol/Astra en OpenAI)',
-      },
       staff: {
         roles_admin: 'tabla roles_admin en D1 (/vants rol agregar|quitar|lista)',
-        ocultos_para_miembros: 'vants, warn, kick, ban, mute, unmute, clear, lock, unlock, informe, fabrica, agente',
+        ocultos_para_miembros: 'vants, warn, kick, ban, mute, unmute, clear, lock, unlock, informe',
       },
       banter: await resumenBanter(env),
     },
@@ -327,12 +312,12 @@ export function construir(sobre = {}) {
     const tipo = Number(body.type ?? 0);
     if (tipo === 1) return json({ type: 1 }); // PING del portal
 
-    // Gate de staff a nivel interaction para /vants, /fabrica y /agente
+    // Gate de staff a nivel interaction para /vants
     // (defensa en profundidad: los comandos ya vienen ocultos por
     // default_member_permissions; aquí además valen roles de D1 con esStaff).
     const nombreCmd = String(body?.data?.name ?? '');
     if (
-      ['vants', 'fabrica', 'agente'].includes(nombreCmd)
+      nombreCmd === 'vants'
       && !(await esStaff(env, body, PERM.MANAGE_GUILD))
     ) {
       return json({
@@ -344,13 +329,13 @@ export function construir(sobre = {}) {
       });
     }
 
-    // ── Botones (type 3 MESSAGE_COMPONENT): fábrica /fabrica y aprobaciones IA ──
+    // ── Botones (type 3 MESSAGE_COMPONENT): aprobaciones IA ──
     if (tipo === 3) {
       const customId = String(body?.data?.custom_id ?? '');
-      if (!customId.startsWith('fabrica:') && !customId.startsWith('ai:')) {
+      if (!customId.startsWith('ai:')) {
         return json({ type: 4, data: { flags: 64, content: 'Este botón es de una versión anterior del bot.' } });
       }
-      const res = await (customId.startsWith('ai:') ? botonAi(env, body) : fabricaBoton(env, body)).catch(
+      const res = await botonAi(env, body).catch(
         (e) => ({ tipo: 4, data: { flags: 64, content: `Error del bot: ${txt(e?.message ?? e, 180)}` } }),
       );
       // Respuesta inmediata (error / ver estado) → efímera, sin frío.

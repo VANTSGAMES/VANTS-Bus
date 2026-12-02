@@ -13,21 +13,15 @@
 //      { "category": "staff", "channel_id": "opcional", "dm": "user_id opcional",
 //        "title": "...", "message": "...", "color": 16711680 }
 //
-// 3) /agente          → mando del dueño sobre el Agente VANTS
-//    (services/agent-service): estado, informe, incidentes, resolver, comando.
-//    Habla HTTP con AGENTE_URL (/api/v1/*) con Bearer AGENTE_TOKEN — el mismo
-//    papel que ORION hacía con commands/agente.py + agent_bridge.py.
-//
-// 4) /soporte pregunta → chat con el agente de soporte de la web VANTS AI
+// 3) /soporte pregunta → chat con el agente de soporte de la web VANTS AI
 //    (vants-ai.vercel.app → POST /api/chat, modelo GLM).
 // ============================================
 import { createHash } from 'node:crypto';
-import { txt, dapi, abrirDM, dbRun, dbFirst, embedBase, campo, esStaff, PERM } from './util.js';
+import { txt, dapi, abrirDM, dbRun, dbFirst, embedBase } from './util.js';
 import { comandoIaCore } from './aiBridge.js';
 
 const TIPOS_DM = new Set(['ENTITLEMENT_CREATE', 'ENTITLEMENT_UPDATE', 'APPLICATION_AUTHORIZED']);
 const DM_DUENO_DEFECTO = '1532612429295521930'; // dueño (mismo default que agent_bridge.py)
-const COLORES_ESTADO = { UP: 0x3ddc84, DEGRADED: 0xffb547, DOWN: 0xed4245 };
 
 // ── 1) /evento-discord (contrato de vantsbot, ahora en D1) ──────────────────
 export async function eventoDiscord(env, body) {
@@ -127,144 +121,7 @@ export async function avisar(env, body) {
   return salida;
 }
 
-// ── 3) /agente (mando sobre services/agent-service) ─────────────────────────
-function agenteUrl(env) {
-  return String(env.AGENTE_URL ?? '').replace(/\/+$/, '');
-}
-
-async function llamarAgente(env, metodo, ruta, payload) {
-  const base = agenteUrl(env);
-  if (!base) return { ok: false, status: 0, data: 'AGENTE_URL no configurada' };
-  const headers = { 'Content-Type': 'application/json', 'User-Agent': 'vantsbot-cf/1.0' };
-  const t = String(env.AGENTE_TOKEN ?? '');
-  if (t) headers.Authorization = `Bearer ${t}`;
-  try {
-    const r = await fetch(base + ruta, {
-      method: metodo,
-      headers,
-      body: payload === undefined ? undefined : JSON.stringify(payload),
-      signal: AbortSignal.timeout(15000),
-    });
-    let data = null;
-    try {
-      data = await r.json();
-    } catch {
-      /* respuesta vacía */
-    }
-    return { ok: r.ok, status: r.status, data };
-  } catch (e) {
-    return { ok: false, status: 0, data: String(e?.message ?? e) };
-  }
-}
-
-// Render defensivo: el agent-service devuelve {ok, estado:{...}} u objetos
-// propios; si no reconocemos la forma, mostramos JSON en codeblock.
-function renderAgente(sub, data, status) {
-  if (!data || typeof data !== 'object') {
-    return { flags: 64, content: '```\n' + txt(data, 1500) + '\n(HTTP ' + status + ')\n```' };
-  }
-  const estado = data.estado ?? data;
-  const global = String(estado.estado_global ?? '').toUpperCase();
-  const incidentes = Array.isArray(data.incidentes) ? data.incidentes : (Array.isArray(estado.incidentes) ? estado.incidentes : []);
-
-  if (sub === 'estado' || sub === 'informe' || global) {
-    const e = {
-      title: 'Agente VANTS · estado',
-      color: COLORES_ESTADO[global] ?? 0x5865f2,
-      description: global ? `Estado global: **${global}**` : 'El agente no reporta estado global.',
-    };
-    if (estado.started_at) campo(e, 'Último ciclo', txt(estado.started_at, 16), true);
-    if (estado.fuente || estado.modo) campo(e, 'Fuente', `${txt(estado.fuente, 12)} / ${txt(estado.modo, 12)}`, true);
-    if (estado.resumen) campo(e, 'Resumen', txt(estado.resumen, 200));
-    if (estado.error) campo(e, 'Error', txt(estado.error, 200));
-    if (incidentes.length) {
-      campo(
-        e,
-        `Incidentes abiertos (${incidentes.length})`,
-        incidentes
-          .map((i) => `\`#${i.id ?? '?'}\` ${txt(i.severity, 8)} ${txt(i.titulo, 90)}`)
-          .join('\n')
-          .slice(0, 1000),
-      );
-    } else if (sub === 'estado' || sub === 'informe') {
-      campo(e, 'Incidentes abiertos', 'Ninguno ✅');
-    }
-    e.footer = { text: 'Agente VANTS · services/agent-service' };
-    return { flags: 64, embeds: [e] };
-  }
-
-  if (sub === 'incidentes') {
-    if (!incidentes.length) return { flags: 64, content: 'Sin incidentes abiertos ✅' };
-    return {
-      flags: 64,
-      content:
-        '**Incidentes abiertos**\n'
-        + incidentes
-          .map((i) => `\`#${i.id ?? '?'}\` ${txt(i.severity, 8)} ${txt(i.titulo, 90)}`)
-          .join('\n')
-          .slice(0, 1800),
-    };
-  }
-
-  // respuesta genérica (resolver/comando/cola)
-  const texto = data.respuesta ?? data.resultado ?? data.mensaje ?? JSON.stringify(data);
-  return { flags: 64, content: '```\n' + txt(texto, 1800) + '\n```' };
-}
-
-export async function agente(env, body) {
-  // El control del Agente (estado, órdenes libres, resolver incidentes) es staff.
-  if (!(await esStaff(env, body, PERM.MANAGE_GUILD))) {
-    return {
-      flags: 64,
-      content: '🚫 El Agente VANTS solo lo maneja el staff (permiso **Gestionar servidor** o rol de `/vants rol agregar`).',
-    };
-  }
-  const sub = String((body?.data?.options ?? [])[0]?.name ?? 'estado');
-  const subOpts = (body?.data?.options ?? [])[0]?.options ?? [];
-  const optVal = (n) => subOpts.find((o) => o.name === n)?.value;
-
-  if (!agenteUrl(env)) {
-    return {
-      flags: 64,
-      content:
-        '⚠️ **AGENTE_URL no configurada** en el Worker.\n'
-        + 'Levanta `services/agent-service` (`node server.js`, puerto 8082), expón la URL y:\n'
-        + '`npx wrangler secret put AGENTE_URL` + `npx wrangler secret put AGENTE_TOKEN`.\n'
-        + 'Mientras tanto el Agente VANTS sigue su ciclo cada 30 min (workflow `agente.yml`) '
-        + 'y los avisos pueden llegar por `/avisar` desde cualquier servicio.',
-    };
-  }
-
-  let res;
-  if (sub === 'estado') res = await llamarAgente(env, 'GET', '/api/v1/estado');
-  else if (sub === 'incidentes') res = await llamarAgente(env, 'GET', '/api/v1/incidentes');
-  else if (sub === 'informe') {
-    const [a, b] = await Promise.all([
-      llamarAgente(env, 'GET', '/api/v1/estado'),
-      llamarAgente(env, 'GET', '/api/v1/incidentes'),
-    ]);
-    res = a.ok ? { ...a, data: { ...a.data, incidentes: b.ok ? b.data?.incidentes ?? b.data : [] } } : a;
-  } else if (sub === 'resolver') {
-    const id = Number(optVal('id_incidente') ?? 0);
-    res = await llamarAgente(env, 'POST', '/api/v1/comando', { texto: `resolver ${id}` });
-  } else {
-    const texto = String(optVal('texto') ?? '').slice(0, 500);
-    res = await llamarAgente(env, 'POST', '/api/v1/comando', { texto });
-  }
-
-  if (!res.ok && res.status === 0) {
-    return {
-      flags: 64,
-      content: `❌ No pude contactar con el Agente VANTS (\`${agenteUrl(env)}\`).\nMotivo: ${txt(res.data, 160)}\n¿Está corriendo \`services/agent-service\`?`,
-    };
-  }
-  if (!res.ok) {
-    return { flags: 64, content: `❌ El agente respondió HTTP ${res.status}: ${txt(JSON.stringify(res.data), 400)}` };
-  }
-  return renderAgente(sub, res.data, res.status);
-}
-
-// ── 4) Soporte IA (VANTS Core AI primero, respaldo web VANTS AI) ─────────────
+// ── 3) Soporte IA (VANTS Core AI primero, respaldo web VANTS AI) ─────────────
 export async function soporteIA(env, pregunta, body = null) {
   const core = await comandoIaCore(env, body, pregunta).catch(() => null);
   if (core) return core;

@@ -1,5 +1,5 @@
 // Smoke test v2: PING, comandos, gate staff, Kick (challenge + firma + directo),
-// /avisar (401 y ok), /evento-discord dedupe, /agente sin AGENTE_URL, /salud
+// /avisar (401 y ok), /evento-discord dedupe, /salud
 import { createHmac } from 'node:crypto';
 import { construir, setupComandos } from './src/index.js';
 
@@ -14,7 +14,6 @@ const envSim = {
   VANTS_WEB_URL: 'https://vants.vants.workers.dev',
   KICK_CLIENT_SECRET: 'kick-secret-de-prueba',
   KICK_USERNAME: 'vants',
-  // sin AGENTE_URL → /agente debe dar guía
   DB: {
     prepare(sql) {
       const runConDedupe = async (...args) => {
@@ -24,7 +23,6 @@ const envSim = {
           dbMem.web_events.add(id);
           return { meta: { changes: 1 } };
         }
-        if (sql.includes('INSERT INTO fabrica_corridas')) return { meta: { changes: 1, last_row_id: 77 } };
         return { meta: { changes: 1 } };
       };
       return {
@@ -130,11 +128,6 @@ r = await handler(
 j = await r.json();
 console.assert(j.ok === true, 'evento-discord mal');
 
-// 10) /agente sin AGENTE_URL → guía de configuración
-r = await handler(req({ type: 2, data: { name: 'agente', options: [{ name: 'estado' }] }, member: { permissions: '8' } }), envSim, {});
-j = await r.json();
-console.assert(j.type === 4 && String(j.data.content).includes('AGENTE_URL'), 'agente guía mal');
-
 // 11) /soporte pregunta → si la IA tarda >2.2s el Worker hace defer (type 5, correcto)
 r = await handler(
   req({ type: 2, data: { name: 'soporte', options: [{ name: 'pregunta', value: '¿cómo vinculo riot?' }] }, member: { permissions: '8' } }),
@@ -161,43 +154,6 @@ r = await handler(
 );
 j = await r.json();
 console.assert(j.type === 4 && /❌|⏳|🌍|💳|🔑|🤖/.test(String(j.data?.content ?? '')), 'ia con key mal');
-
-// 11d) /fabrica sin permisos → gate de staff
-r = await handler(
-  req({ type: 2, data: { name: 'fabrica', options: [{ name: 'lista' }] }, member: { permissions: '0' } }),
-  envSim,
-  {},
-);
-j = await r.json();
-console.assert(j.type === 4 && j.data.flags === 64 && String(j.data.content).includes('staff'), 'gate fabrica mal');
-
-// 11e) /fabrica nueva como staff, sin claves IA → plantilla rápida con botón Builder
-r = await handler(
-  req({ type: 2, data: { name: 'fabrica', options: [{ name: 'nueva', options: [{ name: 'idea', value: 'búsqueda de jugadores en la web' }] }] }, member: { permissions: '8' } }),
-  envSim,
-  {},
-);
-j = await r.json();
-console.assert(j.type === 4 && String(j.data.embeds?.[0]?.title ?? '').includes('Spec writer'), 'fabrica nueva mal');
-console.assert(j.data.components?.[0]?.components?.[0]?.custom_id === 'fabrica:build:77', 'fabrica nueva botón mal');
-
-// 11f) /fabrica estado de una corrida que no existe → aviso claro
-r = await handler(
-  req({ type: 2, data: { name: 'fabrica', options: [{ name: 'estado', options: [{ name: 'id', value: 999 }] }] }, member: { permissions: '8' } }),
-  envSim,
-  {},
-);
-j = await r.json();
-console.assert(j.type === 4 && String(j.data.content).includes('#999'), 'fabrica estado mal');
-
-// 11g) botón de fábrica sobre una corrida fantasma → efímero, sin frío
-r = await handler(
-  req({ type: 3, data: { custom_id: 'fabrica:build:999' }, member: { user: { id: '1' }, permissions: '8' }, token: 'tok' }),
-  envSim,
-  {},
-);
-j = await r.json();
-console.assert(j.type === 4 && String(j.data.content).includes('#999'), 'botón fantasma mal');
 
 // 11h) botón desconocido → aviso de versión
 r = await handler(
@@ -253,90 +209,11 @@ globalThis.fetch = fetchRealSm;
 const resSetup = await setupComandos(envSim);
 console.assert(typeof resSetup.ok === 'boolean', 'setup shape mal');
 
-// 13) /salud con kick/agente/openai/fabrica
+// 13) /salud con kick/openai
 r = await handler(new Request('https://vantsbot.example/salud'), envSim, {});
 j = await r.json();
-console.assert(j.config.kick.client_secret === true && j.config.agente.hq_web.includes('vants-ai'), 'salud kick/agente mal');
+console.assert(j.config.kick.client_secret === true && j.config.soporte_ia.includes('vants-ai'), 'salud kick/soporte mal');
 console.assert(j.config.openai && j.config.openai.modelos.includes('astra'), 'salud openai mal');
-console.assert(j.config.fabrica && j.config.fabrica.cerebro_openai === false, 'salud fabrica mal');
-
-// 14) /vincular riot con usuario SIN ficha → la crea al momento (alta automática)
-{
-  const players = new Map(); // discord_user_id → fila
-  const cuentas = new Set(); // handles de riot ya usados
-  let inserts = 0;
-  const envVin = {
-    ...envSim,
-    DB: {
-      prepare(sql) {
-        return {
-          bind: (...p) => ({
-            all: async () => ({ results: [] }),
-            first: async () => {
-              if (sql.includes('FROM players WHERE discord_user_id')) {
-                return players.get(String(p[0])) ?? null;
-              }
-              if (sql.includes("FROM user_game_accounts WHERE game = 'riot'")) {
-                return cuentas.has(String(p[0])) ? { user_id: 'otro' } : null;
-              }
-              return null;
-            },
-            run: async () => {
-              if (sql.startsWith('INSERT INTO players')) {
-                inserts += 1;
-                players.set(String(p[1]), { id: String(p[0]), auth_user_id: String(p[2]) });
-              }
-              if (sql.startsWith('UPDATE players SET auth_user_id')) {
-                const fila = players.get(String(p[3]));
-                if (fila) fila.auth_user_id = String(p[0]);
-              }
-              if (sql.includes("INSERT INTO user_game_accounts (user_id, game, handle")) {
-                cuentas.add(String(p[1]));
-              }
-              return { meta: { changes: 1 } };
-            },
-          }),
-          all: async () => ({ results: [] }),
-          first: async () => null,
-          run: async () => ({ meta: { changes: 1 } }),
-        };
-      },
-    },
-  };
-  // 14a) formato inválido → error claro
-  r = await handler(
-    req({ type: 2, data: { name: 'vincular', options: [{ name: 'riot', options: [{ name: 'nombre', value: 'sin gato' }] }] }, member: { user: { id: '777', username: 'nuevo' }, permissions: '0' } }),
-    envVin, {},
-  );
-  j = await r.json();
-  console.assert(j.type === 4 && String(j.data.content).includes('Formato inválido'), 'vincular formato mal');
-  // 14b) usuario nuevo → crea ficha + vincula + embed de éxito con Bienvenido
-  r = await handler(
-    req({ type: 2, data: { name: 'vincular', options: [{ name: 'riot', options: [{ name: 'nombre', value: 'NuevoJugador#LA1' }] }] }, member: { user: { id: '777', username: 'nuevo' }, permissions: '0' } }),
-    envVin, {},
-  );
-  j = await r.json();
-  const embed = j?.data?.embeds?.[0];
-  console.assert(inserts === 1, 'vincular no insertó player');
-  console.assert(embed?.title?.includes('vinculada'), 'vincular éxito mal');
-  console.assert((embed?.fields ?? []).some((f) => f.name.includes('Bienvenido')), 'vincular alta automática sin Bienvenido');
-  // 14c) Riot ID de otro → rechazo de duplicado
-  r = await handler(
-    req({ type: 2, data: { name: 'vincular', options: [{ name: 'riot', options: [{ name: 'nombre', value: 'NuevoJugador#LA1' }] }] }, member: { user: { id: '888', username: 'otro' }, permissions: '0' } }),
-    envVin, {},
-  );
-  j = await r.json();
-  console.assert(String(j?.data?.content).includes('ya está vinculado'), 'vincular duplicado mal');
-  // 14d) nombre Riot CON ESPACIO (gameName real, ej: "Kick Feispla#000") → acepta
-  const insertsAntes = inserts;
-  r = await handler(
-    req({ type: 2, data: { name: 'vincular', options: [{ name: 'riot', options: [{ name: 'nombre', value: 'Kick Feispla#000' }] }] }, member: { user: { id: '999', username: 'owner2' }, permissions: '0' } }),
-    envVin, {},
-  );
-  j = await r.json();
-  console.assert(j?.data?.embeds?.[0]?.title?.includes('vinculada'), 'vincular con espacio mal');
-  console.assert(inserts === insertsAntes + 1, 'vincular con espacio no insertó player');
-}
 
 // ── 15) VANTS-BUS: sin configurar todo degrada con mensajes claros ──────────
 import { cicloBus, publicarBus, busCliente } from './src/bus.js';
@@ -485,4 +362,4 @@ const entradaEstatica = (await import('./src/index.js')).default;
 globalThis.fetch = fetchReal;
 await entradaEstatica.scheduled({}, envSim, {});
 globalThis.fetch = fetchReal; // restauramos la red real para el resto del smoke
-console.log('SMOKE v3 OK: ping, ayuda, gate, kick (+bus), avisar, evento-discord, agente, soporte, ia, fabrica (gate/nueva/estado/botones), vincular (alta automática/duplicado), bus (ciclo/cursor/publish/bus-test/scheduled), setup, salud');
+console.log('SMOKE v3 OK: ping, ayuda, gate, kick (+bus), avisar, evento-discord, soporte, ia, bus (ciclo/cursor/publish/bus-test/scheduled), setup, salud');

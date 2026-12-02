@@ -1,7 +1,7 @@
 // ============================================
 // vantsbot — comandos de comunidad (espejo de bot/main.py)
 // ayuda · perfil · ranking · torneos · eventos · calendario
-// planes · reglas · soporte · vincular riot
+// planes · reglas · soporte
 // Todas las consultas van a D1 (binding DB).
 // ============================================
 import {
@@ -44,7 +44,6 @@ export function ayuda(env) {
     + '`/eventos` — Próximos eventos de la comunidad\n'
     + '`/calendario` — Lo que viene en los próximos 7 días\n'
     + '`/planes` — Membresías PRO, CREATOR y SOCIO\n'
-    + '`/vincular riot` — Conecta tu cuenta de Riot\n'
     + '`/reglas` — Código de conducta\n'
     + '`/ia pregunta` — Habla con la IA de OpenAI (Sol, Astra, Terra, Luna)\n'
     + '`/soporte pregunta` — Ayuda del staff o del agente IA',
@@ -55,8 +54,6 @@ export function ayuda(env) {
     '`/vants canal` — Elegir canal de cada notificación (incluye directos)\n'
     + '`/vants estado` — Ver configuración actual\n'
     + '`/vants rol agregar|quitar|lista` — Roles de staff del bot (ve y usa estos comandos sin permisos de Discord)\n'
-    + '`/fabrica nueva|estado|lista` — Fábrica de software: Spec → Builder → Sol/Astra → Approver (pequeño → main directo · grande → PR con tu aprobación)\n'
-    + '`/agente estado|informe|incidentes|resolver|comando` — Mando del Agente VANTS\n'
     + '`/warn` `/kick` `/ban` `/mute` `/unmute`\n'
     + '`/clear` `/lock` `/unlock`\n'
     + '`/informe` — Informe semanal de la plataforma\n\n'
@@ -353,7 +350,7 @@ export async function soporte(env, body) {
   e.description =
     '¿Necesitás ayuda? Seguí estos pasos:\n\n'
     + '**1.** Revisá `/ayuda` y `/reglas` — la mayoría de las dudas están ahí.\n'
-    + '**2.** Problemas con tu cuenta (Riot, Steam, perfil): usá `/vincular riot` '
+    + '**2.** Problemas con tu cuenta (Riot, Steam, perfil): revisá https://vants.cc/perfil/cuentas '
     + 'y verificá tu ficha en la web.\n'
     + '**3.** Reportes de jugadores, trampas o disputas de partida: abrí un ticket '
     + 'o escribile al staff.\n'
@@ -369,33 +366,3 @@ export async function soporte(env, body) {
   return { flags: 64, embeds: [e] };
 }
 
-// ── /vincular riot ───────────────────────────────────────────────────────────────────────────
-// Cumplimiento Riot Games Developer Policies: la vinculación de cuentas de Riot
-// se realiza exclusivamente con consentimiento explícito (opt-in) mediante Riot Sign On (RSO).
-export async function vincularRiot(env) {
-  const W = webUrl(env);
-  const e = embedBase(
-    '🔐 Vinculación oficial con Riot Sign On (RSO)',
-    'Para cumplir con las políticas de privacidad y seguridad de Riot Games, las cuentas de Riot / VALORANT '
-    + 'solo se vinculan mediante **Riot Sign On (RSO)** con consentimiento explícito (opt-in) desde tu perfil web.',
-  );
-  campo(
-    e,
-    '📌 Estado actual',
-    'Conexión oficial con Riot Sign On en revisión. Cuando esté activa podrás autorizar (opt-in) y desvincular (opt-out) tu cuenta al instante.',
-  );
-  campo(
-    e,
-    '🛡️ Privacidad garantizada',
-    'Nunca mostramos estadísticas de VALORANT sin consentimiento previo y puedes eliminar tus datos en caché cuando quieras desde **Mis cuentas**.',
-  );
-  e.footer = { text: `VANTS · ${W}` };
-  return {
-    flags: 64,
-    embeds: [e],
-    components: botonEnlaces(
-      ['Gestionar en Mis cuentas (RSO)', `${W}/perfil/cuentas`],
-      ['Política de Privacidad', `${W}/privacidad`],
-    ),
-  };
-}
