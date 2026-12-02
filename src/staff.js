@@ -336,7 +336,7 @@ export async function informe(env, body) {
 // roles registrados aquí. Debe reflejar defs.js (default_member_permissions).
 const COMANDOS_STAFF = [
   'vants', 'warn', 'kick', 'ban', 'mute', 'unmute',
-  'clear', 'lock', 'unlock', 'informe', 'fabrica', 'agente',
+  'clear', 'lock', 'unlock', 'informe',
 ];
 
 // Sincroniza los overrides de la API de permisos de comandos de Discord:

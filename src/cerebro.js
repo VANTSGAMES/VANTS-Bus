@@ -1,6 +1,6 @@
 // ============================================
 // vantsbot — cerebro.js : cliente Anthropic (Claude) compartido.
-// Lo usan el comando /ia (respaldo de OpenAI) y la fábrica /fabrica
+// Lo usa el comando /ia (respaldo de OpenAI)
 // (roles Opus/Sonnet del diagrama). Un solo cliente, dos consumidores.
 //
 // Región: Anthropic NO bloquea por IP de origen como OpenAI, pero la clave
