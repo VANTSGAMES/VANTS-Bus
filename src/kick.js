@@ -16,7 +16,7 @@
 // X-Kick-Event-Id en web_events (D1) para no repetir en reintentos.
 // ============================================
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { txt, fmtFecha, dapi, dbRun, dbFirst } from './util.js';
+import { txt, fmtFecha, dapi, dbRun, dbFirst, rolAviso } from './util.js';
 import { publicarBus } from './bus.js';
 
 const VERDE_KICK = 0x53fc18;
@@ -156,12 +156,14 @@ export async function publicarAvisoDirecto(env, { username, titulo, categoria, s
     embed.fields.push({ name: '🕒 Empezó', value: fmtFecha(startedAt), inline: true });
   }
 
+  // KICK_MENCION (opcional) manda; si no, se menciona el rol «🔔 Directos».
   const mencion = String(env.KICK_MENCION ?? '').slice(0, 100);
+  const rolId = mencion ? null : await rolAviso(env, 'Directos').catch(() => null);
   const r = await dapi(token, 'POST', `/channels/${canalId}/messages`, {
-    ...(mencion ? { content: mencion } : {}),
+    ...(mencion ? { content: mencion } : rolId ? { content: `<@&${rolId}>` } : {}),
     embeds: [embed],
     components: [{ type: 1, components: [{ type: 2, style: 5, label: 'Ver en Kick', url }] }],
-    allowed_mentions: { parse: mencion ? ['everyone', 'roles'] : [] },
+    allowed_mentions: mencion ? { parse: ['everyone', 'roles'] } : rolId ? { parse: [], roles: [rolId] } : { parse: [] },
   });
   return { avisado: r.ok, canal: canalId, status: r.status };
 }

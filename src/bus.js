@@ -22,7 +22,7 @@
 // queda deshabilitado y todo degrade con mensajes claros en /salud.
 // ============================================
 import { createHmac } from 'node:crypto';
-import { txt, dormir, dapi, dbFirst, dbRun, ROJO } from './util.js';
+import { txt, dormir, dapi, dbFirst, dbRun, ROJO, rolAviso } from './util.js';
 import { enrichDiscordEmbedWithIgdb } from './igdbClient.js';
 
 export const PROYECTO_DEFECTO = 'vantsbot';
@@ -121,10 +121,10 @@ export async function publicarBus(env, type, data = {}, fetchImpl) {
 // ── Evento → embed de Discord (defensivo: data puede traer cualquier cosa) ──
 
 const MAPA_EVENTOS = {
-  'match.finished': { canales: ['resultados', 'ranked'], color: 0x57f287, emoji: '🏁', titulo: 'Partido terminado' },
-  'match.scheduled': { canales: ['agenda', 'anuncios'], color: 0x5865f2, emoji: '📅', titulo: 'Partido agendado' },
-  'match.canceled': { canales: ['agenda', 'anuncios'], color: 0x99aab5, emoji: '🚫', titulo: 'Partido cancelado' },
-  'tournament.inscriptions_opened': { canales: ['anuncios'], color: 0xfaa61a, emoji: '🏆', titulo: 'Inscripciones de torneo abiertas' },
+  'match.finished': { canales: ['resultados', 'ranked'], color: 0x57f287, emoji: '🏁', titulo: 'Partido terminado', aviso: 'Resultados' },
+  'match.scheduled': { canales: ['agenda', 'anuncios'], color: 0x5865f2, emoji: '📅', titulo: 'Partido agendado', aviso: 'Torneos' },
+  'match.canceled': { canales: ['agenda', 'anuncios'], color: 0x99aab5, emoji: '🚫', titulo: 'Partido cancelado', aviso: 'Torneos' },
+  'tournament.inscriptions_opened': { canales: ['anuncios'], color: 0xfaa61a, emoji: '🏆', titulo: 'Inscripciones de torneo abiertas', aviso: 'Torneos' },
   'inscription.created': { canales: ['registros'], color: 0x5865f2, emoji: '📝', titulo: 'Nueva inscripción' },
   'clip.published': { canales: ['clips', 'anuncios'], color: 0xeb459e, emoji: '🎬', titulo: 'Nuevo clip publicado' },
   'clip.highlights_ready': { canales: ['clips', 'anuncios'], color: 0xeb459e, emoji: '✨', titulo: 'Highlights listos' },
@@ -133,17 +133,18 @@ const MAPA_EVENTOS = {
   'game.session_ended': { canales: ['registros'], color: 0x2dc770, emoji: '🎮', titulo: 'Sesión de juego terminada' },
   'anticheat.passed': { canales: ['registros'], color: 0x57f287, emoji: '🛡️', titulo: 'Anticheat OK' },
   'post.generated': { canales: ['anuncios'], color: 0x5865f2, emoji: '🤖', titulo: 'Post generado' },
-  'stream.live': { canales: ['directos', 'anuncios'], color: 0x53fc18, emoji: '🔴', titulo: 'EN DIRECTO' },
+  'stream.live': { canales: ['directos', 'anuncios'], color: 0x53fc18, emoji: '🔴', titulo: 'EN DIRECTO', aviso: 'Directos' },
   'banter.user_registered': { canales: ['registros', 'anuncios'], color: 0xff0d2e, emoji: '👋', titulo: 'Nuevo usuario en Banter' },
   'banter.request_created': { canales: ['staff', 'registros'], color: 0xfaa61a, emoji: '📥', titulo: 'Nueva solicitud Banter' },
   'banter.nitro_activated': { canales: ['registros', 'anuncios'], color: 0xeb459e, emoji: '⚡', titulo: 'Suscripción Banter Nitro' },
-  'release.published': { canales: ['anuncios'], color: 0x57f287, emoji: '📦', titulo: 'Nueva versión disponible (WinGet)' },
+  'release.published': { canales: ['anuncios'], color: 0x57f287, emoji: '📦', titulo: 'Nueva versión disponible (WinGet)', aviso: 'Anuncios' },
   'ai.draft_created': { canales: ['staff', 'logs'], color: 16426522, emoji: '🧠', titulo: 'Borrador IA pendiente de aprobación' },
   'ai.report_ready': { canales: ['logs'], color: 5793266, emoji: '🎯', titulo: 'Reporte Scouting IA generado' },
   'ai.task_reviewed': { canales: ['logs'], color: 5763719, emoji: '✅', titulo: 'Tarea IA revisada' },
   'tournament.dispute': { canales: ['logs'], color: 15158332, emoji: '🚨', titulo: 'Disputa escalada por Árbitro IA' },
 };
 const DEFECTO_EVENTO = { canales: ['anuncios'], color: ROJO, emoji: '📡', titulo: '' };
+const CANALES_PRIVADOS = new Set(['staff', 'logs', 'registros']);
 
 // Campos dinámicos: escalares del payload (máx 6, ya limpios de @ping)
 function camposDinamicos(data) {
@@ -219,10 +220,15 @@ export async function anunciarEventoBus(env, ev) {
     ? await enrichDiscordEmbedWithIgdb(env, embed, gameHint).catch(() => embed)
     : embed;
 
+  // Mención del rol de avisos (🔔 …) solo en canales públicos.
+  const rolId = mapa.aviso && !CANALES_PRIVADOS.has(categoriaUsada)
+    ? await rolAviso(env, mapa.aviso).catch(() => null)
+    : null;
   const r = await dapi(token, 'POST', `/channels/${canalId}/messages`, {
+    ...(rolId ? { content: `<@&${rolId}>` } : {}),
     embeds: [finalEmbed],
     ...(components ? { components } : {}),
-    allowed_mentions: { parse: [] },
+    allowed_mentions: rolId ? { parse: [], roles: [rolId] } : { parse: [] },
   });
   return { enviado: r.ok, canal: canalId, categoria: categoriaUsada, status: r.status, ...(r.ok ? {} : { motivo: `http:${r.status}` }) };
 }
