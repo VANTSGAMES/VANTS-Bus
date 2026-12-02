@@ -235,9 +235,36 @@ globalThis.fetch = fetchReal; // restaurar red
   console.assert(String(disputePayload?.embeds?.[0]?.title).includes('Disputa escalada'), 'tournament.dispute titulo mal');
 }
 
+// ── Avisos: los eventos públicos mencionan el rol «🔔 …» de la incorporación ──
+{
+  const { _reiniciarAvisos } = await import('./src/util.js');
+  _reiniciarAvisos();
+  const enviados = [];
+  const fetchAntes = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith('/roles')) {
+      return { ok: true, status: 200, json: async () => [{ id: '555', name: '🔔 Torneos' }, { id: '666', name: '🔔 Resultados' }] };
+    }
+    enviados.push(JSON.parse(init.body));
+    return { ok: true, status: 200, json: async () => ({ id: 'm1' }) };
+  };
+  const dbAvisos = { prepare: () => ({ bind: (cat) => ({ first: async () => (cat === 'anuncios' || cat === 'logs' ? { channel_id: '1' } : null) }) }) };
+  const env = { DB: dbAvisos, DISCORD_BOT_TOKEN: 'tok' };
+  await anunciarEventoBus(env, { type: 'tournament.inscriptions_opened', source: 'web', data: { title: 'Copa VANTS' } });
+  console.assert(enviados[0]?.content === '<@&555>', 'aviso torneos sin mención de rol');
+  console.assert(JSON.stringify(enviados[0]?.allowed_mentions) === JSON.stringify({ parse: [], roles: ['555'] }), 'allowed_mentions del aviso mal');
+  await anunciarEventoBus(env, { type: 'tournament.dispute', source: 'ia', data: { title: 'Disputa' } });
+  console.assert(!enviados[1]?.content && enviados[1]?.allowed_mentions?.parse?.length === 0, 'canal privado no debe mencionar');
+  await anunciarEventoBus(env, { type: 'post.generated', source: 'ia', data: { title: 'Post' } });
+  console.assert(!enviados[2]?.content, 'evento sin tema no debe mencionar');
+  globalThis.fetch = fetchAntes;
+  _reiniciarAvisos();
+}
+
 console.log(`OK: ${nombres.length} comandos → ${nombres.join(', ')}`);
 console.log('OK: handler del Worker construido');
 console.log('OK: 10 comandos de staff ocultos para miembros (default_member_permissions) + grupo /vants rol');
+console.log('OK: avisos mencionan los roles 🔔 (solo canales públicos)');
 console.log('OK: esStaff (permiso de Discord O rol de staff en D1 O admin)');
 console.log('OK: /ia con cerebro dual (OpenAI primario · Claude respaldo · avisos legibles)');
 console.log('OK: VANTS Core AI bridge (/scout, /ia core, botones ai:approve/reject y eventos bus + tournament.dispute)');

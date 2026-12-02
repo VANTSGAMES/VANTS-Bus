@@ -218,3 +218,23 @@ export function usuarioDeOpcion(body, nombre = 'usuario') {
   const m = data.resolved?.members?.[id];
   return u ? { id, user: u, member: m ?? null } : null;
 }
+
+// ── Roles de avisos (incorporación de Discord) ───────────────────────────────
+// Cada miembro elige al entrar qué avisos quiere: «🔔 Anuncios», «🔔 Torneos»,
+// «🔔 Directos» y «🔔 Resultados». Los avisos mencionan ese rol (no @everyone).
+// Se buscan por nombre (caché 10 min); si el rol no existe, no se menciona a nadie.
+const AVISOS_TTL_MS = 10 * 60_000;
+let avisosCache = { at: 0, roles: null };
+export function _reiniciarAvisos() { avisosCache = { at: 0, roles: null }; }
+export async function rolAviso(env, tema) {
+  const token = String(env?.DISCORD_BOT_TOKEN ?? '');
+  if (!token || !tema) return null;
+  if (!avisosCache.roles || Date.now() - avisosCache.at > AVISOS_TTL_MS) {
+    const guildId = String(env.DISCORD_GUILD_ID || GUILD_ID_DEFECTO);
+    const r = await dapi(token, 'GET', `/guilds/${guildId}/roles`);
+    if (!r.ok || !Array.isArray(r.data)) return null;
+    avisosCache = { at: Date.now(), roles: r.data };
+  }
+  const rol = avisosCache.roles.find((x) => x?.name === `🔔 ${tema}`);
+  return rol ? String(rol.id) : null;
+}
