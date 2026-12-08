@@ -1,0 +1,19 @@
+# Plantilla aislada de Preview para VANTSbot-cf (PR-5 · PREVIEW_SAFETY_CHECKLIST)
+# NUNCA reutilizar DISCORD_BOT_TOKEN, D1 ni bindings de producción aquí.
+
+name = "vantsbot-preview"
+main = "src/index.js"
+compatibility_date = "2026-09-22"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+
+[vars]
+APP_ENV = "preview"
+VANTS_GATEWAY_URL = "https://vants-ai-gateway-preview.run.app"
+VANTS_BUS_PROJECT = "vantsbot-preview"
+
+# Reemplazar por ID de base de datos D1 exclusiva de Preview/Staging antes de desplegar:
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "vantsbot-preview-db"
+# database_id = "<STAGING_D1_DATABASE_ID>"

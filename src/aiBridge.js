@@ -1,6 +1,102 @@
 // src/aiBridge.js
 import { ROJO, PERM, esStaff, txt, embedBase, campo } from "./util.js";
 
+const PROD_FORBIDDEN_HOSTS = new Set(["vants.cc", "www.vants.cc", "int.vants.cc", "fn.vants.cc"]);
+
+/**
+ * Envía una misión asíncrona al VANTS AI Gateway (<2.5 s para respetar el
+ * límite de 3 s de Discord Interactions). En APP_ENV=preview bloquea cualquier
+ * destino hacia hosts de producción.
+ */
+export async function despacharMisionGateway(
+  env,
+  { prompt, discordId, interactionId, game },
+  fetchImpl = fetch,
+) {
+  const baseUrl = String(env?.VANTS_GATEWAY_URL || "").trim().replace(/\/+$/, "");
+  const token = String(env?.VANTS_GATEWAY_TOKEN || "").trim();
+  if (!baseUrl || !token) {
+    return { ok: false, disabled: true, error: "gateway_not_configured" };
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(`${baseUrl}/api/v1/missions`);
+  } catch {
+    return { ok: false, error: "invalid_gateway_url" };
+  }
+  const appEnv = String(env?.APP_ENV || "").trim().toLowerCase();
+  if (appEnv === "preview" && PROD_FORBIDDEN_HOSTS.has(parsed.hostname.toLowerCase())) {
+    return { ok: false, error: "preview_isolation_blocked_prod_host" };
+  }
+
+  const idemRaw = String(interactionId || `${discordId || "anon"}_${Date.now()}`).replace(/[^a-zA-Z0-9_-]/g, "");
+  const idemKey = `discord_${idemRaw}`.padEnd(16, "0").slice(0, 128);
+
+  const payload = {
+    prompt: String(prompt || "").trim().slice(0, 4000),
+    sourceApp: "discord",
+    language: "es",
+    ...(game ? { game: String(game).trim().slice(0, 64) } : {}),
+    context: { discordId: String(discordId || "").slice(0, 32) },
+  };
+
+  try {
+    const res = await fetchImpl(parsed.toString(), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+        "Idempotency-Key": idemKey,
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(2500),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      return { ok: false, status: res.status, error: data?.code || data?.message || `http_${res.status}` };
+    }
+    return {
+      ok: true,
+      status: res.status,
+      missionId: data?.missionId || null,
+      traceId: data?.traceId || null,
+      missionStatus: data?.status || "queued",
+    };
+  } catch (err) {
+    const isTimeout = err?.name === "TimeoutError" || err?.name === "AbortError" || /timeout|aborted/i.test(String(err?.message || err));
+    return { ok: false, status: isTimeout ? 504 : 502, error: isTimeout ? "gateway_timeout" : String(err?.message || err).slice(0, 120) };
+  }
+}
+
+export async function decidirAprobacionGateway(env, { approvalId, decision, note }, fetchImpl = fetch) {
+  const baseUrl = String(env?.VANTS_GATEWAY_URL || "").trim().replace(/\/+$/, "");
+  const token = String(env?.VANTS_GATEWAY_TOKEN || "").trim();
+  if (!baseUrl || !token) return { ok: false, status: 503, error: "gateway_not_configured" };
+  let parsed;
+  try {
+    parsed = new URL(`${baseUrl}/api/v1/approvals/${encodeURIComponent(approvalId)}/decision`);
+  } catch {
+    return { ok: false, status: 400, error: "invalid_gateway_url" };
+  }
+  if (String(env?.APP_ENV || "").trim().toLowerCase() === "preview" && PROD_FORBIDDEN_HOSTS.has(parsed.hostname.toLowerCase())) {
+    return { ok: false, status: 403, error: "preview_isolation_blocked_prod_host" };
+  }
+  const res = await fetchImpl(parsed.toString(), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ decision, ...(note ? { note: String(note).slice(0, 500) } : {}) }),
+    signal: AbortSignal.timeout(2500),
+  });
+  const data = await res.json().catch(() => null);
+  return { ok: res.ok, status: res.status, data, error: res.ok ? null : (data?.code || data?.message || `http_${res.status}`) };
+}
+
 async function llamarVantsAi(env, ruta, body, { discordId, staff = false }) {
   const binding = env.VANTS_INT_SERVICE;
   const secret = String(env.VANTS_INTERNAL_SECRET || "").trim();
@@ -66,9 +162,26 @@ export async function comandoScout(env, body) {
   return { embeds: [e] };
 }
 
-export async function comandoIaCore(env, body, pregunta) {
+export async function comandoIaCore(env, body, pregunta, fetchImpl = fetch) {
   const discordId = String(body?.member?.user?.id ?? body?.user?.id ?? "");
+  const interactionId = String(body?.id ?? "");
   const staff = await esStaff(env, body, PERM.MANAGE_GUILD);
+
+  // Si el VANTS AI Gateway está configurado, despacha asíncrono (<2.5s, 202 queued)
+  if (env?.VANTS_GATEWAY_URL && env?.VANTS_GATEWAY_TOKEN) {
+    const gw = await despacharMisionGateway(env, { prompt: pregunta, discordId, interactionId }, fetchImpl);
+    if (gw.ok && gw.missionId) {
+      return {
+        flags: 64,
+        embeds: [{
+          title: "🤖 VANTS AI Gateway · Misión encolada",
+          description: `Tu orden fue aceptada y está en ejecución asíncrona.\n**ID:** \`${txt(gw.missionId, 40)}\` · **Estado:** \`${txt(gw.missionStatus, 20)}\``,
+          color: ROJO,
+          footer: { text: `Trace: ${txt(gw.traceId || "—", 40)}` },
+        }],
+      };
+    }
+  }
 
   const r = await llamarVantsAi(env, "/ai/dispatch", {
     prompt: pregunta,
@@ -86,17 +199,44 @@ export async function comandoIaCore(env, body, pregunta) {
   return { flags: 64, embeds: [e] };
 }
 
-export async function botonAi(env, body) {
+export async function botonAi(env, body, fetchImpl = fetch) {
   if (!await esStaff(env, body, PERM.MANAGE_GUILD)) {
     return { tipo: 4, data: { flags: 64, content: "🚫 Solo el staff de VANTS puede aprobar o rechazar borradores de IA." } };
   }
 
-  const [, accion, taskId] = String(body?.data?.custom_id || "").split(":");
+  const [prefijo, accion, taskId] = String(body?.data?.custom_id || "").split(":");
+  const discordId = String(body?.member?.user?.id ?? body?.user?.id ?? "");
+
+  // Botón one-shot del nuevo VANTS AI Gateway: gw:approve:<approvalId> | gw:reject:<approvalId>
+  if (prefijo === "gw" && ["approve", "reject"].includes(accion) && /^apr_[a-zA-Z0-9_-]{8,64}$/.test(taskId || "")) {
+    return {
+      tipo: 6,
+      etiqueta: accion === "approve" ? "⏳ Enviando aprobación al Gateway…" : "⏳ Rechazando solicitud en Gateway…",
+      trabajo: async () => {
+        const r = await decidirAprobacionGateway(
+          env,
+          { approvalId: taskId, decision: accion, note: `Discord staff ${discordId}` },
+          fetchImpl,
+        );
+        if (!r.ok) {
+          return { flags: 64, content: `❌ Gateway rechazó la decisión: \`${txt(r.error || r.status, 120)}\`` };
+        }
+        const ok = accion === "approve";
+        return {
+          embeds: [{
+            title: ok ? "✅ Aprobación Gateway Registrada" : "🗑️ Solicitud Gateway Rechazada",
+            description: `Solicitud \`${txt(taskId, 40)}\` procesada por <@${discordId}>.${r.data?.dryRun ? " *(Modo Preview Dry-Run)*" : ""}`,
+            color: ok ? 5763719 : 10070709,
+          }],
+        };
+      },
+    };
+  }
+
   if (!["approve", "reject"].includes(accion) || !/^[0-9a-f-]{36}$/i.test(taskId || "")) {
     return { tipo: 4, data: { flags: 64, content: "❌ Botón de IA inválido." } };
   }
 
-  const discordId = String(body?.member?.user?.id ?? body?.user?.id ?? "");
   return {
     tipo: 6,
     etiqueta: accion === "approve" ? "⏳ Aprobando y ejecutando acción…" : "⏳ Rechazando borrador…",
