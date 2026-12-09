@@ -1,7 +1,8 @@
 // src/gatewayDm.js
 // Cerebro VANTS → jugador: cuando vants-ai-gateway termina una misión lanzada con /ia,
-// llama a POST /gateway/mision (Service Binding VANTS_BOT) y el bot envía la respuesta
-// por mensaje privado con un embed explicado.
+// llama a POST /gateway/mision (Service Binding VANTS_BOT) y el bot entrega la respuesta
+// con un embed explicado: en el canal donde se usó /ia (solo la ve el jugador, vía el
+// token de la interacción) y además una copia por mensaje privado.
 import { ROJO, txt, dapi, abrirDM, autorizado, botonEnlaces, webUrl } from "./util.js";
 
 const GRIS = 0x5b6170;
@@ -99,17 +100,108 @@ export async function rutaMisionGateway(request, env) {
   const discordId = String(m?.discordId || "");
   if (!m || !/^\d{5,32}$/.test(discordId) || !m.missionId) return json({ ok: false, reason: "payload_invalido" }, 400);
 
-  const token = String(env.DISCORD_BOT_TOKEN || "");
-  if (!token) return json({ ok: false, reason: "falta_discord_bot_token" }, 503);
+  const mensaje = mensajeMisionGateway(env, m);
+  const out = { ok: false, canal: false, dm: false, messageId: null };
+  const motivos = [];
 
-  const canal = await abrirDM(token, discordId);
-  if (!canal.ok) return json({ ok: false, dm: false, reason: `abrir_dm_${canal.status}` }, 200);
-
-  const r = await dapi(token, "POST", `/channels/${canal.id}/messages`, mensajeMisionGateway(env, m));
-  if (!r.ok) {
-    // 50007: el jugador tiene los mensajes privados cerrados
-    const motivo = r.data?.code === 50007 ? "dm_cerrado" : `discord_${r.status}`;
-    return json({ ok: false, dm: false, reason: motivo }, 200);
+  // 1) Respuesta en el mismo canal donde usó /ia (solo la ve el jugador). Usa el token
+  //    de la interacción (válido 15 min): NO depende de DISCORD_BOT_TOKEN ni de los DMs.
+  const inter = await buscarInteraccionIa(env, m.missionId, discordId);
+  if (inter) {
+    const r = await dapi(null, "PATCH", `/webhooks/${inter.application_id}/${inter.token}/messages/@original`, mensaje);
+    out.canal = r.ok;
+    if (r.ok) await borrarInteraccionIa(env, inter.interaction_id);
+    else motivos.push(`canal_${r.status}`);
+  } else {
+    motivos.push("sin_interaccion");
   }
-  return json({ ok: true, dm: true, messageId: r.data?.id || null });
+
+  // 2) Copia por mensaje privado (necesita DISCORD_BOT_TOKEN válido y DMs abiertos).
+  const token = String(env.DISCORD_BOT_TOKEN || "");
+  if (!token) {
+    motivos.push("falta_discord_bot_token");
+  } else {
+    const canal = await abrirDM(token, discordId);
+    if (!canal.ok) {
+      motivos.push(`abrir_dm_${canal.status}`);
+    } else {
+      const r = await dapi(token, "POST", `/channels/${canal.id}/messages`, mensaje);
+      out.dm = r.ok;
+      if (r.ok) out.messageId = r.data?.id || null;
+      // 50007: el jugador tiene los mensajes privados cerrados
+      else motivos.push(r.data?.code === 50007 ? "dm_cerrado" : `discord_${r.status}`);
+    }
+  }
+
+  out.ok = out.canal || out.dm;
+  if (!out.ok || motivos.length) out.reason = motivos.join(",");
+  return json(out);
+}
+
+// ── Token de la interacción /ia (respaldo sin token de bot) ─────────────────
+// Se guarda ANTES de despachar al gateway (sin carreras) y se borra al usarse.
+const TTL_INTERACCION_MS = 15 * 60 * 1000;
+const SQL_TABLA = `CREATE TABLE IF NOT EXISTS gateway_interacciones (
+  interaction_id TEXT PRIMARY KEY,
+  discord_id TEXT NOT NULL,
+  application_id TEXT NOT NULL,
+  token TEXT NOT NULL,
+  mission_id TEXT,
+  created_at INTEGER NOT NULL
+)`;
+const esId = (v) => /^\d{5,32}$/.test(String(v || ""));
+
+export async function guardarInteraccionIa(env, body) {
+  const db = env?.DB;
+  const id = String(body?.id || "");
+  const token = String(body?.token || "");
+  const app = String(body?.application_id || "");
+  const discordId = String(body?.member?.user?.id ?? body?.user?.id ?? "");
+  if (!db || !esId(id) || !token || token.length > 1000 || !esId(app) || !esId(discordId)) return false;
+  try {
+    const ahora = Date.now();
+    await db.batch([
+      db.prepare(SQL_TABLA),
+      db.prepare("DELETE FROM gateway_interacciones WHERE created_at < ?").bind(ahora - TTL_INTERACCION_MS),
+      db.prepare("INSERT OR REPLACE INTO gateway_interacciones (interaction_id, discord_id, application_id, token, mission_id, created_at) VALUES (?, ?, ?, ?, NULL, ?)")
+        .bind(id, discordId, app, token, ahora),
+    ]);
+    return true;
+  } catch (e) {
+    console.error("[vantsbot] no se pudo guardar la interacción /ia:", String(e?.message ?? e));
+    return false;
+  }
+}
+
+export async function asociarMisionIa(env, interactionId, missionId) {
+  if (!env?.DB || !esId(interactionId) || !missionId) return;
+  try {
+    await env.DB.prepare("UPDATE gateway_interacciones SET mission_id = ? WHERE interaction_id = ?")
+      .bind(String(missionId), String(interactionId)).run();
+  } catch (e) {
+    console.error("[vantsbot] no se pudo asociar la misión /ia:", String(e?.message ?? e));
+  }
+}
+
+async function buscarInteraccionIa(env, missionId, discordId) {
+  if (!env?.DB) return null;
+  const desde = Date.now() - TTL_INTERACCION_MS;
+  try {
+    const porMision = await env.DB.prepare(
+      "SELECT * FROM gateway_interacciones WHERE mission_id = ? AND created_at >= ? LIMIT 1",
+    ).bind(String(missionId), desde).first();
+    if (porMision) return porMision;
+    // Si el gateway terminó antes de asociar la misión: la última /ia pendiente del jugador.
+    return await env.DB.prepare(
+      "SELECT * FROM gateway_interacciones WHERE discord_id = ? AND mission_id IS NULL AND created_at >= ? ORDER BY created_at DESC LIMIT 1",
+    ).bind(String(discordId), desde).first();
+  } catch {
+    return null; // tabla aún no creada (nadie usó /ia todavía)
+  }
+}
+
+async function borrarInteraccionIa(env, interactionId) {
+  try {
+    await env.DB.prepare("DELETE FROM gateway_interacciones WHERE interaction_id = ?").bind(String(interactionId)).run();
+  } catch { /* se limpia sola por TTL */ }
 }
