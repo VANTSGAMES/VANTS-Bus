@@ -1,5 +1,6 @@
 // src/aiBridge.js
 import { ROJO, PERM, esStaff, txt, embedBase, campo } from "./util.js";
+import { guardarInteraccionIa, asociarMisionIa } from "./gatewayDm.js";
 
 const PROD_FORBIDDEN_HOSTS = new Set(["vants.cc", "www.vants.cc", "int.vants.cc", "fn.vants.cc"]);
 
@@ -192,13 +193,17 @@ export async function comandoIaCore(env, body, pregunta, fetchImpl = fetch) {
 
   // Si el VANTS AI Gateway está configurado, despacha asíncrono (<2.5s, 202 queued)
   if (env?.VANTS_GATEWAY_URL && env?.VANTS_GATEWAY_TOKEN) {
+    // Guarda el token de esta interacción ANTES de despachar: cuando el gateway termine,
+    // el bot reemplaza este aviso por la respuesta completa (sin depender de los DMs).
+    await guardarInteraccionIa(env, body);
     const gw = await despacharMisionGateway(env, { prompt: pregunta, discordId, interactionId, staff }, fetchImpl);
     if (gw.ok && gw.missionId) {
+      await asociarMisionIa(env, interactionId, gw.missionId);
       return {
         flags: 64,
         embeds: [{
           title: "🧠 VANTS AI está trabajando en tu orden",
-          description: `Tu orden fue aceptada. En unos segundos **te envío la respuesta completa por mensaje privado** 📩\n\n**ID:** \`${txt(gw.missionId, 40)}\` · **Estado:** \`${txt(gw.missionStatus, 20)}\`\n-# Si no te llega, activa los mensajes directos de miembros del servidor en Ajustes de privacidad.`,
+          description: `Tu orden fue aceptada. En unos segundos **la respuesta completa aparece aquí mismo** (solo tú la ves) y te envío una copia por mensaje privado 📩\n\n**ID:** \`${txt(gw.missionId, 40)}\` · **Estado:** \`${txt(gw.missionStatus, 20)}\`\n-# La copia por privado necesita los mensajes directos del servidor activados.`,
           color: ROJO,
           footer: { text: `Trace: ${txt(gw.traceId || "—", 40)}` },
         }],
