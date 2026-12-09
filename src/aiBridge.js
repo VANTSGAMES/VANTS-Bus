@@ -8,11 +8,25 @@ const PROD_FORBIDDEN_HOSTS = new Set(["vants.cc", "www.vants.cc", "int.vants.cc"
  * límite de 3 s de Discord Interactions). En APP_ENV=preview bloquea cualquier
  * destino hacia hosts de producción.
  */
+/**
+ * Usa el Service Binding VANTS_GATEWAY (Worker→Worker, sin salir a Internet) si existe;
+ * si no, fetch normal a VANTS_GATEWAY_URL. Un fetchImpl inyectado (tests) tiene prioridad.
+ */
+function gatewayFetch(env, fetchImpl) {
+  if (fetchImpl !== fetch) return fetchImpl;
+  const binding = env?.VANTS_GATEWAY;
+  if (binding && typeof binding.fetch === "function") {
+    return (url, init) => binding.fetch(new Request(url, init));
+  }
+  return fetchImpl;
+}
+
 export async function despacharMisionGateway(
   env,
-  { prompt, discordId, interactionId, game },
+  { prompt, discordId, interactionId, game, staff = false },
   fetchImpl = fetch,
 ) {
+  const doFetch = gatewayFetch(env, fetchImpl);
   const baseUrl = String(env?.VANTS_GATEWAY_URL || "").trim().replace(/\/+$/, "");
   const token = String(env?.VANTS_GATEWAY_TOKEN || "").trim();
   if (!baseUrl || !token) {
@@ -42,13 +56,19 @@ export async function despacharMisionGateway(
   };
 
   try {
-    const res = await fetchImpl(parsed.toString(), {
+    const res = await doFetch(parsed.toString(), {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json",
         Authorization: `Bearer ${token}`,
         "Idempotency-Key": idemKey,
+        // El gateway responde 202 'queued' al instante y procesa en segundo plano.
+        Prefer: "respond-async",
+        "X-VANTS-Caller": "vantsbot",
+        "X-VANTS-Actor-Sub": `discord:${String(discordId || "anon").replace(/[^0-9a-zA-Z_-]/g, "").slice(0, 32)}`,
+        // Solo staff verificado por permisos de Discord; el gateway nunca concede platform_owner al bot.
+        "X-VANTS-Service-Role": staff ? "staff" : "player",
       },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(2500),
@@ -71,6 +91,7 @@ export async function despacharMisionGateway(
 }
 
 export async function decidirAprobacionGateway(env, { approvalId, decision, note }, fetchImpl = fetch) {
+  const doFetch = gatewayFetch(env, fetchImpl);
   const baseUrl = String(env?.VANTS_GATEWAY_URL || "").trim().replace(/\/+$/, "");
   const token = String(env?.VANTS_GATEWAY_TOKEN || "").trim();
   if (!baseUrl || !token) return { ok: false, status: 503, error: "gateway_not_configured" };
@@ -83,12 +104,14 @@ export async function decidirAprobacionGateway(env, { approvalId, decision, note
   if (String(env?.APP_ENV || "").trim().toLowerCase() === "preview" && PROD_FORBIDDEN_HOSTS.has(parsed.hostname.toLowerCase())) {
     return { ok: false, status: 403, error: "preview_isolation_blocked_prod_host" };
   }
-  const res = await fetchImpl(parsed.toString(), {
+  const res = await doFetch(parsed.toString(), {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Accept: "application/json",
       Authorization: `Bearer ${token}`,
+      "X-VANTS-Caller": "vantsbot",
+      "X-VANTS-Service-Role": "staff",
     },
     body: JSON.stringify({ decision, ...(note ? { note: String(note).slice(0, 500) } : {}) }),
     signal: AbortSignal.timeout(2500),
@@ -169,7 +192,7 @@ export async function comandoIaCore(env, body, pregunta, fetchImpl = fetch) {
 
   // Si el VANTS AI Gateway está configurado, despacha asíncrono (<2.5s, 202 queued)
   if (env?.VANTS_GATEWAY_URL && env?.VANTS_GATEWAY_TOKEN) {
-    const gw = await despacharMisionGateway(env, { prompt: pregunta, discordId, interactionId }, fetchImpl);
+    const gw = await despacharMisionGateway(env, { prompt: pregunta, discordId, interactionId, staff }, fetchImpl);
     if (gw.ok && gw.missionId) {
       return {
         flags: 64,
