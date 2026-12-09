@@ -142,6 +142,12 @@ const MAPA_EVENTOS = {
   'ai.report_ready': { canales: ['logs'], color: 5793266, emoji: '🎯', titulo: 'Reporte Scouting IA generado' },
   'ai.task_reviewed': { canales: ['logs'], color: 5763719, emoji: '✅', titulo: 'Tarea IA revisada' },
   'tournament.dispute': { canales: ['logs'], color: 15158332, emoji: '🚨', titulo: 'Disputa escalada por Árbitro IA' },
+  'player.registered': { canales: ['registros'], color: 0x57f287, emoji: '🆕', titulo: 'Nuevo jugador en VANTS' },
+  'identity.game_account_linked': { canales: ['registros'], color: 0x5865f2, emoji: '🔗', titulo: 'Cuenta de juego vinculada' },
+  'team.recruitment.created': { canales: ['anuncios'], color: 0xfaa61a, emoji: '📣', titulo: 'Nuevo anuncio de reclutamiento LFG' },
+  'support.ticket.created': { canales: ['staff', 'logs'], color: 0xfaa61a, emoji: '🎫', titulo: 'Nuevo ticket de soporte' },
+  'system.service.degraded': { canales: ['staff', 'logs'], color: 0xe30613, emoji: '⚠️', titulo: 'Servicio degradado' },
+  'system.service.recovered': { canales: ['staff', 'logs'], color: 0x57f287, emoji: '💚', titulo: 'Servicio recuperado' },
 };
 const DEFECTO_EVENTO = { canales: ['anuncios'], color: ROJO, emoji: '📡', titulo: '' };
 const CANALES_PRIVADOS = new Set(['staff', 'logs', 'registros']);
