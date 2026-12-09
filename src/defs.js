@@ -17,8 +17,6 @@ const OPT_USUARIO = {
 // y los roles de staff añadidos con /vants rol agregan reciben un override
 // de la API de permisos para verlos también (ver staff.js).
 //   KICK=2 · BAN=4 · CANALES=16 · SERVIDOR=32 · MENSAJES=8192 · TIMEOUT=1<<40
-const PERM_KICK = '2';
-const PERM_BAN = '4';
 const PERM_CANALES = '16';
 const PERM_SERVIDOR = '32';
 const PERM_MENSAJES = '8192';
@@ -192,32 +190,6 @@ export const COMANDOS = [
     options: [
       { name: 'usuario', description: 'Usuario a advertir', type: 6, required: true },
       { name: 'razon', description: 'Razón de la advertencia', type: 3, required: true },
-    ],
-  },
-  {
-    name: 'kick',
-    description: 'Expulsar a un usuario del servidor',
-    default_member_permissions: PERM_KICK,
-    options: [
-      { name: 'usuario', description: 'Usuario a expulsar', type: 6, required: true },
-      { name: 'razon', description: 'Razón', type: 3, required: true },
-    ],
-  },
-  {
-    name: 'ban',
-    description: 'Banear a un usuario',
-    default_member_permissions: PERM_BAN,
-    options: [
-      { name: 'usuario', description: 'Usuario a banear', type: 6, required: true },
-      { name: 'razon', description: 'Razón', type: 3, required: true },
-      {
-        name: 'borrar_dias',
-        description: 'Días de mensajes a borrar (0-7)',
-        type: 4,
-        required: false,
-        min_value: 0,
-        max_value: 7,
-      },
     ],
   },
   {

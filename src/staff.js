@@ -1,6 +1,6 @@
 // ============================================
 // vantsbot — comandos de staff (espejo de bot/commands/moderacion.py)
-// /vants canal|estado|rol · /warn /kick /ban /mute /unmute /clear /lock /unlock
+// /vants canal|estado|rol · /warn /mute /unmute /clear /lock /unlock
 // · /informe
 // Permisos: triple capa — Discord OCULTA los comandos (default_member_permissions),
 // los roles de roles_admin (D1, /vants rol agregar) reciben override de visibilidad,
@@ -67,48 +67,6 @@ export async function warn(env, body, token, guildId) {
     flags: 64,
     content: `⚠️ **${objetivo.username}** advertido — ${razon}\nDM: ${dm}`,
   };
-}
-
-// ── /kick ────────────────────────────────────────────────────────────────────
-export async function kick(env, body, token, guildId) {
-  if (!(await esStaff(env, body, PERM.KICK))) return sinPermiso('Expulsar miembros');
-  const id = String(optVal(body, 'usuario') ?? '');
-  const enServidor = Boolean((body?.data?.resolved?.members ?? {})[id]);
-  const objetivo = (body?.data?.resolved?.users ?? {})[id];
-  if (!objetivo || !enServidor) return noEncontrado();
-  const razon = txt(optVal(body, 'razon'), 400);
-
-  const r = await dapi(token, 'DELETE', `/guilds/${guildId}/members/${objetivo.id}`, undefined, razon);
-  if (!r.ok) {
-    const extra = r.status === 403 ? ' (¿jerarquía de roles o me falta el permiso?)' : '';
-    return { flags: 64, content: `❌ No pude expulsarlo (HTTP ${r.status})${extra}.` };
-  }
-  await registrarMod(env, guildId, String(body.member?.user?.id ?? ''), objetivo.id, 'kick', razon);
-  return { flags: 64, content: `👢 **${objetivo.username}** expulsado — ${razon}` };
-}
-
-// ── /ban ─────────────────────────────────────────────────────────────────────
-export async function ban(env, body, token, guildId) {
-  if (!(await esStaff(env, body, PERM.BAN))) return sinPermiso('Banear miembros');
-  const id = String(optVal(body, 'usuario') ?? '');
-  const objetivo = (body?.data?.resolved?.users ?? {})[id];
-  if (!objetivo) return noEncontrado();
-  const razon = txt(optVal(body, 'razon'), 400);
-  const dias = Math.max(0, Math.min(7, Number(optVal(body, 'borrar_dias') ?? 0)));
-
-  const r = await dapi(
-    token,
-    'PUT',
-    `/guilds/${guildId}/bans/${objetivo.id}`,
-    { delete_message_seconds: dias * 86400 },
-    razon,
-  );
-  if (!r.ok && r.status !== 404) {
-    const extra = r.status === 403 ? ' (¿jerarquía de roles o me falta el permiso?)' : '';
-    return { flags: 64, content: `❌ No pude banearlo (HTTP ${r.status})${extra}.` };
-  }
-  await registrarMod(env, guildId, String(body.member?.user?.id ?? ''), objetivo.id, 'ban', razon);
-  return { flags: 64, content: `🔨 **${objetivo.username}** baneado — ${razon}${dias ? ` (mensajes de ${dias}d borrados)` : ''}` };
 }
 
 // ── /mute (timeout) ──────────────────────────────────────────────────────────
@@ -335,7 +293,7 @@ export async function informe(env, body) {
 // Comandos que quedan ocultos para miembros sin permisos y visibles para los
 // roles registrados aquí. Debe reflejar defs.js (default_member_permissions).
 const COMANDOS_STAFF = [
-  'vants', 'warn', 'kick', 'ban', 'mute', 'unmute',
+  'vants', 'warn', 'mute', 'unmute',
   'clear', 'lock', 'unlock', 'informe',
 ];
 

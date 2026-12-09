@@ -5,7 +5,7 @@
 //
 //   POST /        → Interactions endpoint (firma Ed25519 del Developer Portal)
 //                   type 2 = comandos slash · type 3 = botones de aprobación IA
-//   POST /setup   → registra los 21 comandos en el servidor (x-vants-bot)
+//   POST /setup   → registra los 19 comandos en el servidor (x-vants-bot)
 //                   PUT guild-commands = reemplaza el set completo (borra viejos)
 //   POST /tarea   → procesa la cola bot_alerts → canales de discord_channels
 //   POST /bus-test→ anuncia un evento sintético del bus (x-vants-bot)
@@ -26,7 +26,7 @@ import {
   planes, reglas, soporte,
 } from './comandos.js';
 import {
-  warn, kick, ban, mute, unmute, clear, lock, unlock,
+  warn, mute, unmute, clear, lock, unlock,
   vantsCanal, vantsEstado, vantsRol, informe,
 } from './staff.js';
 import { eventoDiscord, avisar } from './bridge.js';
@@ -87,8 +87,6 @@ async function procesarComando(body, env) {
       return vantsEstado(env, body);
     }
     case 'warn': return warn(env, body, token, guildId);
-    case 'kick': return kick(env, body, token, guildId);
-    case 'ban': return ban(env, body, token, guildId);
     case 'mute': return mute(env, body, token, guildId);
     case 'unmute': return unmute(env, body, token, guildId);
     case 'clear': return clear(env, body, token, guildId);
@@ -100,7 +98,7 @@ async function procesarComando(body, env) {
   }
 }
 
-// ── /setup: registro idempotente de los 23 comandos (guild = instantáneo) ────
+// ── /setup: registro idempotente de los 19 comandos (guild = instantáneo) ────
 export async function setupComandos(env) {
   const token = String(env.DISCORD_BOT_TOKEN ?? '');
   if (!token) return { ok: false, error: 'falta DISCORD_BOT_TOKEN (wrangler secret put)' };
@@ -242,7 +240,7 @@ async function salud(env, request) {
       },
       staff: {
         roles_admin: 'tabla roles_admin en D1 (/vants rol agregar|quitar|lista)',
-        ocultos_para_miembros: 'vants, warn, kick, ban, mute, unmute, clear, lock, unlock, informe',
+        ocultos_para_miembros: 'vants, warn, mute, unmute, clear, lock, unlock, informe',
       },
       banter: await resumenBanter(env),
     },
