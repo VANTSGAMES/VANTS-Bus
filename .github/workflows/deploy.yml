@@ -28,6 +28,8 @@ jobs:
           node --check src/banterHub.js
           node --check src/bus.js
           node --check src/aiBridge.js
+          node --check src/gatewayDm.js
           node test_local.mjs
           node test_banter_hub.mjs
           node test_gateway_bridge.mjs
+          node test_gateway_dm.mjs
