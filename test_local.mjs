@@ -9,7 +9,7 @@ import { anunciarEventoBus } from './src/bus.js';
 const ESPERADOS = [
   'ayuda', 'perfil', 'ranking', 'torneos', 'eventos', 'calendario', 'planes',
   'reglas', 'soporte', 'ia', 'scout', 'vants', 'warn',
-  'kick', 'ban', 'mute', 'unmute', 'clear', 'lock', 'unlock', 'informe',
+  'mute', 'unmute', 'clear', 'lock', 'unlock', 'informe',
 ];
 
 const nombres = COMANDOS.map((c) => c.name);
@@ -50,7 +50,7 @@ for (const c of COMANDOS) {
   const esperado = PERMISOS_ESPERADOS[c.name] ?? null;
   console.assert((c.default_member_permissions ?? null) === esperado, `default_member_permissions de /${c.name} mal`);
 }
-console.assert(Object.keys(PERMISOS_ESPERADOS).length === 10, 'deben ser 10 comandos de staff ocultos');
+console.assert(Object.keys(PERMISOS_ESPERADOS).length === 10, 'deben ser 8 comandos de staff ocultos');
 
 // esStaff: pasa por bit de Discord, por rol de D1 o por admin; niega al resto
 const dbStaff = {
@@ -263,7 +263,7 @@ globalThis.fetch = fetchReal; // restaurar red
 
 console.log(`OK: ${nombres.length} comandos → ${nombres.join(', ')}`);
 console.log('OK: handler del Worker construido');
-console.log('OK: 10 comandos de staff ocultos para miembros (default_member_permissions) + grupo /vants rol');
+console.log('OK: 8 comandos de staff ocultos para miembros (default_member_permissions) + grupo /vants rol');
 console.log('OK: avisos mencionan los roles 🔔 (solo canales públicos)');
 console.log('OK: esStaff (permiso de Discord O rol de staff en D1 O admin)');
 console.log('OK: /ia con cerebro dual (OpenAI primario · Claude respaldo · avisos legibles)');

@@ -54,7 +54,7 @@ export function ayuda(env) {
     '`/vants canal` — Elegir canal de cada notificación (incluye directos)\n'
     + '`/vants estado` — Ver configuración actual\n'
     + '`/vants rol agregar|quitar|lista` — Roles de staff del bot (ve y usa estos comandos sin permisos de Discord)\n'
-    + '`/warn` `/kick` `/ban` `/mute` `/unmute`\n'
+    + '`/warn` `/mute` `/unmute`\n'
     + '`/clear` `/lock` `/unlock`\n'
     + '`/informe` — Informe semanal de la plataforma\n\n'
     + '🔒 Los comandos de staff son **invisibles para los miembros**: solo los ve '

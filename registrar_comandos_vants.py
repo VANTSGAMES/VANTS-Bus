@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # ============================================================================
-# registrar_comandos_vants.py — registro de los 23 comandos del bot VANTS
+# registrar_comandos_vants.py — registro de los 19 comandos del bot VANTS
 # (App ID 1564805627979632730) a nivel SERVIDOR vía API v10, sin dependencias.
 #
 # Úsalo como alternativa al endpoint POST /setup del Worker (mismo resultado).
@@ -69,13 +69,6 @@ COMANDOS = [
     {"name": "warn", "description": "Advertir a un usuario", "default_member_permissions": "1099511627776",
      "options": [{"name": "usuario", "description": "Usuario a advertir", "type": 6, "required": True},
                  {"name": "razon", "description": "Razón de la advertencia", "type": 3, "required": True}]},
-    {"name": "kick", "description": "Expulsar a un usuario del servidor", "default_member_permissions": "2",
-     "options": [{"name": "usuario", "description": "Usuario a expulsar", "type": 6, "required": True},
-                 {"name": "razon", "description": "Razón", "type": 3, "required": True}]},
-    {"name": "ban", "description": "Banear a un usuario", "default_member_permissions": "4",
-     "options": [{"name": "usuario", "description": "Usuario a banear", "type": 6, "required": True},
-                 {"name": "razon", "description": "Razón", "type": 3, "required": True},
-                 {"name": "borrar_dias", "description": "Días de mensajes a borrar (0-7)", "type": 4, "required": False, "min_value": 0, "max_value": 7}]},
     {"name": "mute", "description": "Silenciar a un usuario (timeout)", "default_member_permissions": "1099511627776",
      "options": [{"name": "usuario", "description": "Usuario a silenciar", "type": 6, "required": True},
                  {"name": "minutos", "description": "Minutos de silencio (máx 40320 = 28 días)", "type": 4, "required": True, "min_value": 1, "max_value": 40320},

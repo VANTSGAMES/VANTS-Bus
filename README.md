@@ -15,10 +15,10 @@ Bot oficial de **VANTS GAMES** en **Cloudflare Workers + D1** (100 % HTTP Intera
 
 | Ruta | Método | Autenticación | Función |
 | --- | --- | --- | --- |
-| `/` | `POST` | Firma **Ed25519** (`DISCORD_PUBLIC_KEY`) | Discord Interactions Endpoint (21 comandos slash + botones de aprobación IA) |
+| `/` | `POST` | Firma **Ed25519** (`DISCORD_PUBLIC_KEY`) | Discord Interactions Endpoint (19 comandos slash + botones de aprobación IA) |
 | `/` · `/salud` | `GET` | Pública | Diagnóstico de estado y tablas D1 (sin exponer secretos) |
 | `/kick` | `POST` | HMAC-SHA256 `timingSafeEqual` (**fail-closed**, `KICK_CLIENT_SECRET`) | Webhook de directos de Kick → anuncio en Discord + evento `stream.live` al `vants-bus` |
-| `/setup` | `POST` | `x-vants-bot` (`VANTS_BOT_SECRET`) | Registra/actualiza los 23 comandos slash en el servidor |
+| `/setup` | `POST` | `x-vants-bot` (`VANTS_BOT_SECRET`) | Registra/actualiza los 19 comandos slash en el servidor |
 | `/tarea` | `POST` | `x-vants-bot` | Drena la cola `bot_alerts` → canales de Discord |
 | `/bus-test` · `/kick-test` · `/evento-discord` · `/avisar` | `POST` | `x-vants-bot` | Pruebas y anuncios controlados |
 | `/banter/*` · `/ads.txt` | Varios | Según ruta | Hub Banter/Clipper → D1 + `vants-bus` |
@@ -30,7 +30,7 @@ Bot oficial de **VANTS GAMES** en **Cloudflare Workers + D1** (100 % HTTP Intera
 ## Comandos principales (23 slash commands)
 
 - **Jugadores:** `/ayuda`, `/perfil`, `/ranking`, `/torneos`, `/eventos`, `/calendario`, `/planes`, `/reglas`, `/soporte`, `/ia`, `/scout` (OpenAI + respaldo Claude).
-- **Staff (ocultos por permisos y roles D1):** `/vants canal|estado|rol`, `/warn`, `/kick`, `/ban`, `/mute`, `/unmute`, `/clear`, `/lock`, `/unlock`, `/informe`.
+- **Staff (ocultos por permisos y roles D1):** `/vants canal|estado|rol`, `/warn`, `/mute`, `/unmute`, `/clear`, `/lock`, `/unlock`, `/informe`.
 
 ---
 
