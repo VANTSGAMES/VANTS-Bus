@@ -197,8 +197,8 @@ export async function comandoIaCore(env, body, pregunta, fetchImpl = fetch) {
       return {
         flags: 64,
         embeds: [{
-          title: "🤖 VANTS AI Gateway · Misión encolada",
-          description: `Tu orden fue aceptada y está en ejecución asíncrona.\n**ID:** \`${txt(gw.missionId, 40)}\` · **Estado:** \`${txt(gw.missionStatus, 20)}\``,
+          title: "🧠 VANTS AI está trabajando en tu orden",
+          description: `Tu orden fue aceptada. En unos segundos **te envío la respuesta completa por mensaje privado** 📩\n\n**ID:** \`${txt(gw.missionId, 40)}\` · **Estado:** \`${txt(gw.missionStatus, 20)}\`\n-# Si no te llega, activa los mensajes directos de miembros del servidor en Ajustes de privacidad.`,
           color: ROJO,
           footer: { text: `Trace: ${txt(gw.traceId || "—", 40)}` },
         }],

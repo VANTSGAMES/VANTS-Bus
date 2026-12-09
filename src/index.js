@@ -35,6 +35,7 @@ import { cicloBus, busPrueba } from './bus.js';
 import { ia } from './openai.js';
 import { rutasBanterHub, resumenBanter } from './banterHub.js';
 import { comandoScout, comandoIaCore, botonAi } from './aiBridge.js';
+import { rutaMisionGateway } from './gatewayDm.js';
 
 const PRESUPUESTO_MS = 2200; // Discord exige respuesta < 3s; margen para el followup
 
@@ -264,6 +265,9 @@ export function construir(sobre = {}) {
 
     // Webhook de Kick (app del dueño en developers.kick.com): auth por firma
     // HMAC con KICK_CLIENT_SECRET, no x-vants-bot.
+    // Cerebro VANTS: el gateway entrega aquí el resultado de /ia para enviarlo por DM al jugador
+    if (ruta === '/gateway/mision') return rutaMisionGateway(request, env);
+
     if (ruta === '/kick') {
       if (request.method !== 'POST') return json({ ok: false, error: { message: 'usa POST' } }, 405);
       return kickHandler(request, env);
