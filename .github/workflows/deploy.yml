@@ -26,6 +26,7 @@ jobs:
           node --check src/aiBridge.js
           node test_local.mjs
           node test_banter_hub.mjs
+          node test_gateway_bridge.mjs
       - name: Deploy Worker vantsbot a Cloudflare (solo main con CLOUDFLARE_API_TOKEN)
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
