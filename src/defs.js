@@ -134,7 +134,7 @@ export const COMANDOS = [
             description: 'Tipo de notificación',
             type: 3, // STRING
             required: true,
-            choices: ['anuncios', 'registros', 'ranked', 'staff', 'logs', 'directos', 'resultados', 'agenda', 'clips'].map((c) => ({
+            choices: ['anuncios', 'registros', 'ranked', 'staff', 'logs', 'directos', 'resultados', 'agenda', 'clips', 'marcas', 'pagos', 'errores', 'solicitudes', 'contratos', 'ia'].map((c) => ({
               name: c,
               value: c,
             })),
