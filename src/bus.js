@@ -136,7 +136,7 @@ const MAPA_EVENTOS = {
   'stream.live': { canales: ['directos', 'anuncios'], color: 0x53fc18, emoji: '🔴', titulo: 'EN DIRECTO', aviso: 'Directos' },
   'banter.user_registered': { canales: ['registros', 'anuncios'], color: 0xff0d2e, emoji: '👋', titulo: 'Nuevo usuario en Banter' },
   'banter.request_created': { canales: ['staff', 'registros'], color: 0xfaa61a, emoji: '📥', titulo: 'Nueva solicitud Banter' },
-  'banter.nitro_activated': { canales: ['registros', 'anuncios'], color: 0xeb459e, emoji: '⚡', titulo: 'Suscripción Banter Nitro' },
+  'banter.nitro_activated': { canales: ['registros', 'anuncios'], color: 0xeb459e, emoji: '⚡', titulo: 'Suscripción VANTS Nitro' },
   'release.published': { canales: ['anuncios'], color: 0x57f287, emoji: '📦', titulo: 'Nueva versión disponible (WinGet)', aviso: 'Anuncios' },
   'ai.draft_created': { canales: ['staff', 'logs'], color: 16426522, emoji: '🧠', titulo: 'Borrador IA pendiente de aprobación' },
   'ai.report_ready': { canales: ['logs'], color: 5793266, emoji: '🎯', titulo: 'Reporte Scouting IA generado' },

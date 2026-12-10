@@ -1,7 +1,7 @@
 // ============================================
-// vantsbot — Motor Cloudflare del ecosistema Banter + VANTS-Clipper
+// vantsbot — Hub de VANTS PC (antes «Banter») y VANTS-Clipper en Cloudflare
 // -----------------------------------------------------------------------------
-// Conecta Banter (Web, Escritorio Electron y Android Capacitor) y VANTS-Clipper
+// Conecta VANTS PC (web, escritorio Electron y Android) y VANTS-Clipper
 // con Cloudflare D1 (`vants-db`), VANTS-BUS (`VANTS_BUS_SERVICE`) y Google Sheets.
 //
 // Rutas:
@@ -18,9 +18,9 @@ import { autorizado, txt } from './util.js';
 import { publicarBus } from './bus.js';
 
 const BANTER_PLANS = {
-  free: { id: 'free', name: 'Banter Free', adFree: false, priceUsd: 0 },
-  nitro: { id: 'nitro', name: 'Banter Nitro', adFree: true, priceUsd: 4.99 },
-  nitro_plus: { id: 'nitro_plus', name: 'Banter Nitro+', adFree: true, priceUsd: 9.99 },
+  free: { id: 'free', name: 'VANTS Free', adFree: false, priceUsd: 0 },
+  nitro: { id: 'nitro', name: 'VANTS Nitro', adFree: true, priceUsd: 4.99 },
+  nitro_plus: { id: 'nitro_plus', name: 'VANTS Nitro+', adFree: true, priceUsd: 9.99 },
 };
 
 const VALID_PLATFORMS = new Set(['web', 'desktop-electron', 'android-capacitor']);
