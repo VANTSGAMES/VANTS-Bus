@@ -36,6 +36,7 @@ import { ia } from './openai.js';
 import { rutasBanterHub, resumenBanter } from './banterHub.js';
 import { comandoScout, comandoIaCore, botonAi } from './aiBridge.js';
 import { rutaMisionGateway } from './gatewayDm.js';
+import { rutaGithub } from './github.js';
 
 const PRESUPUESTO_MS = 2200; // Discord exige respuesta < 3s; margen para el followup
 
@@ -265,6 +266,7 @@ export function construir(sobre = {}) {
     // HMAC con KICK_CLIENT_SECRET, no x-vants-bot.
     // Cerebro VANTS: el gateway entrega aquí el resultado de /ia para enviarlo por DM al jugador
     if (ruta === '/gateway/mision') return rutaMisionGateway(request, env);
+    if (ruta === '/github/webhook') return rutaGithub(request, env);
 
     if (ruta === '/kick') {
       if (request.method !== 'POST') return json({ ok: false, error: { message: 'usa POST' } }, 405);
